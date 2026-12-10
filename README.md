@@ -7,6 +7,8 @@ Works in any browser, including phone browsers.
 
 Please always make a backup of your original save before editing.
 
+Editor only loads Gogma-Artian weapons and non fixed charms
+
 ## How to use
 1. Open your `data001Slot.bin` (compressed or already decompressed — both work).
 2. Make your edits.
