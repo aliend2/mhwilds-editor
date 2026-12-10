@@ -2,6 +2,7 @@
 
 **Open the editor:** 
 https://aliend2.github.io/mhwilds-editor/
+Or from Deployment.
 Works in any browser, including phone browsers.
 
 Please always make a backup of your original save before editing.
