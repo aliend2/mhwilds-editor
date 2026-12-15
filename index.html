@@ -663,10 +663,10 @@ const VIEWS = {
         const sel = el('select', {}, chars.map((c, k) => el('option', { value:k }, `Slot ${c.i + 1}: ${c.name} (${c.short})`)));
         const preview = el('table', { class:'idtable' });
         const showPreview = () => { const c = chars[+sel.value]; preview.innerHTML = '';
-          preview.append(el('tr', {}, el('td', {}, 'HunterId now'), el('td', {}, shown(id.val, 'guid'))),
-                         el('tr', {}, el('td', {}, 'HunterId new'), el('td', {}, shown(c.id, 'guid'))),
-                         el('tr', {}, el('td', {}, 'HunterShortId now'), el('td', {}, shown(short.val, 'short'))),
-                         el('tr', {}, el('td', {}, 'HunterShortId new'), el('td', {}, shown(c.short, 'short')))); };
+          preview.append(el('tr', {}, el('td', {}, 'OLD HunterId'), el('td', {}, shown(id.val, 'guid'))),
+                         el('tr', {}, el('td', {}, 'OLD HunterShortId'), el('td', {}, shown(short.val, 'short'))),
+                         el('tr', {}, el('td', {}, 'New HunterId'), el('td', {}, shown(c.id, 'guid'))),
+                         el('tr', {}, el('td', {}, 'New HunterShortId'), el('td', {}, shown(c.short, 'short')))); };
         sel.addEventListener('change', showPreview); showPreview();
         result.append(el('div', { class:'row' }, `Loaded ${f.name}.`, chars.length > 1 ? el('label', { class:'row' }, 'Take IDs from', sel) : ''), preview,
           el('button', { class:'primary', onclick:() => {
