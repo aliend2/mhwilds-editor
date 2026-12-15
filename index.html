@@ -36,6 +36,11 @@
   .drop.hover { border-color:var(--acc); color:var(--text); }
   .note { color:var(--dim); font-size:12.5px; margin:4px 0 12px; }
   .warn { color:var(--bad); font-size:12px; }
+  input.idval { font-family:Consolas, monospace; padding:3px 6px; }
+  input.idval.guid { width:330px; max-width:62vw; }
+   .idtable { border-collapse:collapse; margin:6px 0 10px; }
+  .idtable td {padding:4px 12px 4px 0; vertical-align:middle }
+  .idtable td:first-child { color:var(--dim); font-size:12px; }
   .pill { display:inline-block; padding:1px 8px; border-radius:10px; background:#2b2f37; font-size:12px; color:var(--dim); font-weight:400; }
   details { margin-top:10px; } summary { color:var(--dim); cursor:pointer; font-size:12.5px; }
 </style>
@@ -83,6 +88,7 @@ const H = {};
 H.HunterName = 0xee0d7bd9; // string in _BasicData holding the hunter's name
 H.Money = murmur3("Money"); H.Point = murmur3("Point");
 ["_ItemFoundFlag","_Value","_MaxElement","_ArtianPartsBox","Type_FixedId","Performance_FixedId","Rare_FixedId","Bonus_FixedId"].forEach(n => H[n] = murmur3(n));
+["HunterId", "HunterSHortId"].forEach(n => H[n] = murmur(n));
 
 // Gogma Artian weapons have no English text in the asset tables (they show as e.g. Rod_088); name them per weapon type
 const GOGMA = { 'Great Sword':'Ostrak Oblivion', 'Sword & Shield':'Kyrie Verd', 'Dual Blades':'Eternal Cusp', 'Long Sword':"Headsman's Hamus",
@@ -187,7 +193,7 @@ const $ = s => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (v !== false && v != null) e.setAttribute(k, v); } for (const c of kids.flat()) e.append(c instanceof Node ? c : document.createTextNode(c ?? '')); return e; };
 function status(msg, cls = '') { const s = $('#status'); s.textContent = msg; s.className = cls; }
 function markDirty() { S.dirty = true; $('#saveBtn').disabled = false; status(`${S.name}: unsaved changes`, ''); }
-const flash = e => (e.closest('tr') || e.closest('label') || e).classList.add('changed');
+const flash = e => e && (e.closest('tr') || e.closest('label') || e).classList.add('changed');
 function safe(fn, inp) { try { fn(); flash(inp); return true; } catch (err) { status(err.message, 'err'); return false; } }
 
 function numInput(node, opts = {}) {
@@ -384,7 +390,31 @@ function charmDecoSlots(e, getLevels) {
 }
 
 // ---------- views ----------
-const TABS = { items:'Inventory', decos:'Decorations', charms:'Charms', artian:'Gogma Artian Weapons' };
+const TABS = { items:'Inventory', decos:'Decorations', charms:'Charms', artian:'Gogma Artian Weapons' , ids"'Hunter IDs' }; 
+  // v4 for Ids
+  // Swap only swaps your current new one must be same length HunterId (36-char guid) and HunterShortId (8 char)
+  // empty slots are left with (--------) 
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHORT_RE = /^[0-9A-Z]{8}$/i;
+const idsOf = slot => ({ id: get(slot, H.HunterId), short: get(slot, H.HunterShortId) });
+const realIds = (id, short) => !!(id && short && GUID_RE.test(id) && SHORT_RE.test(short));
+function swapStr(node, text) {
+  if (!node || node.k !== 'str') throw new Error('ID field not found in this slot.');
+  if (text.length !== node.len) throw new Error(`Length mismatch (${text.length} vs ${node.len}). Swap refused, nothing changed.`);
+  for (let i = 0; i < text.length; i++) S.dv.setUint16(node.off + i * 2, text.charCodeAt(i), true);
+  node.val = text;
+}
+  // Reads another save compressed or not to take its IDs no modifications is done to your old save
+  async function readIdsFromSave(file) {
+    let b = new Uint8Array(await file.arrayBuffer());
+    if (isDsss(b)) b = (await unpackDsss(b)).out;
+    if (!isPlain(b)) throw new Error(`${file.name} is not a Wilds save.`);
+    const data - get(parseSave(b)[0], H._Data);
+    if (!data || data.k !== 'arr') throw new Error(`${file.name} has no character slots.`);
+    return data.items.map((s, i) => ({ i, name: get(get(s, H.BasicData), H.HunterName)?.val || '?'
+      id: get(s, H.HunterId)?.val. short: get(s, H.HunterShortId)?.val } ))
+      .filter(c => readIds(c.id, c.short));
+  }
 function renderTabs() { const n = $('#tabs'); n.innerHTML = ''; for (const [k, v] of Object.entries(TABS)) n.append(el('button', { class: S.tab === k ? 'on' : '', onclick:() => { S.tab = k; renderTabs(); render(); } }, v)); }
 function render() { const m = $('#main'); m.innerHTML = ''; m.append(VIEWS[S.tab](S.slots[S.slot])); }
 
@@ -602,6 +632,58 @@ const VIEWS = {
     if (!n) wrap.append(el('p', {}, 'No Gogma Artian weapons in this slot.'));
     return wrap;
   },
+    ids(slot) {
+    const wrap = el('div'); const { id, short } = idsOf(slot);
+    const copyBtn = text => el('button', { onclick:e => { const b = e.target; navigator.clipboard?.writeText(text).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }, () => status('Copy failed select the text and copy it by hand', 'err')); } }, 'Copy');
+    const shown = (text, cls) => el('input', { class:`idval ${cls}`, value:text, readonly:true, onfocus:e => e.target.select() });
+    if (!id || !short) { wrap.append(el('p', { class:'warn' }, 'This save has no HunterId / HunterShortId fields in this slot.')); return wrap; }
+    S.origIds ??= {}; S.origIds[S.slot] ??= { id:id.val, short:short.val };
+    const orig = S.origIds[S.slot], swapped = orig.id !== id.val || orig.short !== short.val;
+    wrap.append(el('div', { class:'card' }, el('h3', {}, "This character's IDs"),
+      el('table', { class:'idtable' },
+        el('tr', {}, el('td', {}, 'HunterId'), el('td', {}, shown(id.val, 'guid')), el('td', {}, copyBtn(id.val))),
+        el('tr', {}, el('td', {}, 'HunterShortId'), el('td', {}, shown(short.val, 'short')), el('td', {}, copyBtn(short.val)))),
+      swapped ? el('div', { class:'row' }, el('span', { class:'warn' }, `Swapped (was ${orig.short}). Download the edited save to keep it.`),
+        el('button', { onclick:() => { if (safe(() => { swapStr(id, orig.id); swapStr(short, orig.short); markDirty(); })) { status('Original IDs restored', 'ok'); render(); } } }, 'Restore original IDs')) : ''));
+    if (!realIds(id.val, short.val) && !swapped) {
+      wrap.append(el('p', { class:'warn' }, 'This slot has no character. IDs can only be swapped on a slot with a character.'));
+      return wrap;
+    }
+    // Swap card: take the IDs from the user's own save
+    const card = el('div', { class:'card' }, el('h3', {}, 'Use this save on your own account'),
+      el('p', {}, 'Using someone else\'s save? Load ', el('b', {}, 'your own'), 'Its HunterId and HunterShortId replace the ones above only these two fields change. They are always the same length, so nothing else in the save moves. Your own save is only read NEVER changed.'));
+    const picker = el('input', { type:'file', hidden:true });
+    const result = el('div');
+    picker.addEventListener('change', async () => {
+      const f = picker.files[0]; picker.value = ''; if (!f) return;
+      result.innerHTML = '';
+      try {
+        const chars = await readIdsFromSave(f);
+        if (!chars.length) throw new Error(`${f.name} has no character with real IDs. Create a character and go online once first for CAPCOM to give you an IDs.`);
+        const sel = el('select', {}, chars.map((c, k) => el('option', { value:k }, `Slot ${c.i + 1}: ${c.name} (${c.short})`)));
+        const preview = el('table', { class:'idtable' });
+        const showPreview = () => { const c = chars[+sel.value]; preview.innerHTML = '';
+          preview.append(el('tr', {}, el('td', {}, 'HunterId now'), el('td', {}, shown(id.val, 'guid'))),
+                         el('tr', {}, el('td', {}, 'HunterId new'), el('td', {}, shown(c.id, 'guid'))),
+                         el('tr', {}, el('td', {}, 'HunterShortId now'), el('td', {}, shown(short.val, 'short'))),
+                         el('tr', {}, el('td', {}, 'HunterShortId new'), el('td', {}, shown(c.short, 'short')))); };
+        sel.addEventListener('change', showPreview); showPreview();
+        result.append(el('div', { class:'row' }, `Loaded ${f.name}.`, chars.length > 1 ? el('label', { class:'row' }, 'Take IDs from', sel) : ''), preview,
+          el('button', { class:'primary', onclick:() => {
+            const c = chars[+sel.value];
+            if (c.id === id.val && c.short === short.val) { status('Those IDs are already in this save nothing to swap', 'ok'); return; }
+            if (safe(() => { swapStr(id, c.id); swapStr(short, c.short); markDirty(); })) {
+              status(`IDs swapped to ${c.short}. Click "Download edited save" to keep it.`, 'ok'); render();
+            }
+          } }, 'Swap IDs'));
+      } catch (e) { console.error(e); status(e.message, 'err'); }
+    });
+    card.append(el('div', { class:'tools' }, el('button', { class:'primary', onclick:() => picker.click() }, 'Load your own save…'), picker), result,
+      el('p', { class:'warn' }, ));
+    wrap.append(card);
+    return wrap;
+  },
+  
 };
 
 // ---------- wiring ----------
