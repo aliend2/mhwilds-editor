@@ -88,7 +88,7 @@ const H = {};
 H.HunterName = 0xee0d7bd9; // string in _BasicData holding the hunter's name
 H.Money = murmur3("Money"); H.Point = murmur3("Point");
 ["_ItemFoundFlag","_Value","_MaxElement","_ArtianPartsBox","Type_FixedId","Performance_FixedId","Rare_FixedId","Bonus_FixedId"].forEach(n => H[n] = murmur3(n));
-["HunterId", "HunterShortId"].forEach(n => H[n] = murmur(n));
+["HunterId", "HunterShortId"].forEach(n => H[n] = murmur3(n));
 
 // Gogma Artian weapons have no English text in the asset tables (they show as e.g. Rod_088); name them per weapon type
 const GOGMA = { 'Great Sword':'Ostrak Oblivion', 'Sword & Shield':'Kyrie Verd', 'Dual Blades':'Eternal Cusp', 'Long Sword':"Headsman's Hamus",
@@ -412,7 +412,7 @@ function swapStr(node, text) {
     const data = get(parseSave(b)[0], H._Data);
     if (!data || data.k !== 'arr') throw new Error(`${file.name} has no character slots.`);
     return data.items.map((s, i) => ({ i, name: get(get(s, H._BasicData), H.HunterName)?.val || '?',
-      id: get(s, H.HunterId)?.val. short: get(s, H.HunterShortId)?.val } ))
+      id: get(s, H.HunterId)?.val, short: get(s, H.HunterShortId)?.val } ))
       .filter(c => realIds(c.id, c.short));
   }
 function renderTabs() { const n = $('#tabs'); n.innerHTML = ''; for (const [k, v] of Object.entries(TABS)) n.append(el('button', { class: S.tab === k ? 'on' : '', onclick:() => { S.tab = k; renderTabs(); render(); } }, v)); }
